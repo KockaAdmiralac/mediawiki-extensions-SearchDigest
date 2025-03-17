@@ -419,6 +419,9 @@ EOD
 	public function getQueryInfo() {
 		global $wgSearchDigestMinimumMisses;
 		$db = $this->getRecacheDB();
+		if ( !isset( $this->startTimestamp ) ) {
+			$this->setStartTimestamp();
+		}
 
 		$conds = [];
 		$joinConds = [];
@@ -428,7 +431,11 @@ EOD
 			$fields = [ 'sd_blocks_query', 'sd_blocks_added', 'sd_blocks_actor' ];
 		} else {
 			$tables = [ 'searchdigest', 'searchdigest_blocks', 'page' ];
-			$fields = [ 'sd_query', 'sd_misses', 'sd_touched' ];
+			$fields = [
+				'namespace' => 0,
+				'title' => 'sd_query',
+				'value' => 'sd_misses',
+			];
 			$conds = [
 				'sd_touched > ' . $db->addQuotes( date( 'Y-m-d', $this->startTimestamp ) ),
 				'sd_misses >= ' . $wgSearchDigestMinimumMisses
@@ -504,27 +511,27 @@ EOD
 				$unblockText
 			)->parse();
 		} else {
-			$title = Title::newFromText( $result->sd_query );
+			$title = Title::newFromText( $result->title );
 
 			if ( $title === null || $title->isKnown() ) {
 				// If the title is null or is a valid page, don't show this row.
 				return false;
 			}
 
-			if ( in_array( $result->sd_query, $this->blockedQueries ) ) {
+			if ( in_array( $result->title, $this->blockedQueries ) ) {
 				return false;
 			}
 
 			$out = $this->linkRenderer->makeLink( $title );
 			$out .= $this->msg( 'word-separator' )->escaped();
-			$out .= $this->msg( 'parentheses' )->rawParams( $result->sd_misses )->escaped();
+			$out .= $this->msg( 'parentheses' )->rawParams( $result->value )->escaped();
 			$links = [];
 
 			if ( $this->permManager->userHasRight( $this->getUser(), 'createpage' ) ) {
 				$links[] = Html::rawElement( 'a', [
 					'role' => 'button',
 					'class' => 'sd-cr-btn',
-					'data-page' => htmlspecialchars( $result->sd_query, ENT_QUOTES )
+					'data-page' => htmlspecialchars( $result->title, ENT_QUOTES )
 				], $this->msg( 'searchdigest-redirect-buttontext' )->parse() );
 			}
 
@@ -534,7 +541,7 @@ EOD
 						$this->msg( 'searchdigest-block-buttontext' )->parse(),
 						'',
 						[],
-						[ 'query' => $result->sd_query ]
+						[ 'query' => $result->title ]
 					);
 			}
 
